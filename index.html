@@ -27,7 +27,6 @@
       <input type="file" id="file" accept="image/*">
       <span>Choose or take a photo</span>
     </label>
-    <img id="preview" alt="Your page" hidden>
     <fieldset>
       <legend>Words to list</legend>
       <div class="seg">
@@ -38,6 +37,15 @@
     </fieldset>
   </section>
 
+  <div id="summary" hidden>
+    <h2 id="count"></h2>
+    <p id="hint">Tap a highlighted word to see its meaning. Pinch to zoom.</p>
+  </div>
+  <div id="page" hidden>
+    <img id="preview" alt="Your page">
+    <div id="marks"></div>
+  </div>
+
   <div id="progress" hidden>
     <p id="stage" role="status"></p>
     <progress id="bar" max="1" value="0"></progress>
@@ -45,7 +53,6 @@
   <p id="message" role="alert" hidden></p>
 
   <section id="results" hidden>
-    <h2 id="count"></h2>
     <dl id="list"></dl>
     <details id="unknownBox" hidden>
       <summary>Not in the dictionary</summary>
@@ -58,6 +65,10 @@
     </details>
   </section>
 </main>
+<aside id="sheet" aria-live="polite" hidden>
+  <button id="close" type="button" aria-label="Close">✕</button>
+  <dl id="meaning"></dl>
+</aside>
 <script src="vendor/tesseract.min.js"></script>
 <script src="words.js"></script>
 <script src="app.js"></script>

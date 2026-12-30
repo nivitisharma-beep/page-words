@@ -15,7 +15,7 @@ iPhones only install web apps from an `https://` address.
 3. Tap Share, then Add to Home Screen.
 4. Open the app once online and wait for "Ready. Works offline."
 
-After changing any file, raise `VERSION` in `sw.js` and upload again.
+After changing any file, raise `VERSION` in `sw.js` and upload again. If you change `data/` or `vendor/core/`, raise `LARGE` too.
 
 ## Try it on this computer
 

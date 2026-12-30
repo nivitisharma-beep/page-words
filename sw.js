@@ -1,5 +1,8 @@
 // Change VERSION whenever any file changes, so phones pick up the update.
-const VERSION = 'page-words-1';
+const VERSION = 'page-words-2';
+// Dictionary and reader files: large, so kept across versions. Raise this only if they change.
+const LARGE = 'page-words-large-1';
+const isLarge = path => /\/(data|vendor\/core)\//.test(path);
 const SHELL = ['./', 'style.css', 'words.js', 'app.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png',
   'vendor/tesseract.min.js', 'vendor/worker.min.js'];
 
@@ -7,19 +10,30 @@ self.addEventListener('install', e => e.waitUntil(
   caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 
 self.addEventListener('activate', e => e.waitUntil(
-  caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('page-words-') && k !== VERSION).map(k => caches.delete(k))))
-    .then(() => self.clients.claim())));
+  (async () => {
+    const large = await caches.open(LARGE);
+    for (const name of await caches.keys()) {
+      if (!name.startsWith('page-words-') || name === VERSION || name === LARGE) continue;
+      if (!name.startsWith('page-words-large-')) { // carry over what the phone already downloaded
+        const old = await caches.open(name);
+        for (const req of await old.keys())
+          if (isLarge(new URL(req.url).pathname) && !await large.match(req)) await large.put(req, await old.match(req));
+      }
+      await caches.delete(name);
+    }
+    await self.clients.claim();
+  })()));
 
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   e.respondWith((async () => {
-    const cache = await caches.open(VERSION);
+    const cache = await caches.open(isLarge(url.pathname) ? LARGE : VERSION);
     const hit = await cache.match(e.request.mode === 'navigate' ? './' : e.request, { ignoreSearch: true });
     if (hit) return hit;
     const res = await fetch(e.request);
     // The OCR core, letter shapes and dictionary are stored the first time they load.
-    if (res.status === 200 && /\/(data|vendor)\//.test(url.pathname)) await cache.put(e.request, res.clone());
+    if (res.status === 200 && isLarge(url.pathname)) await cache.put(e.request, res.clone());
     return res;
   })());
 });

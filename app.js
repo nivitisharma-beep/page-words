@@ -94,8 +94,62 @@ function addSenses(box, senses) {
   }
 }
 
+function addWord(box, w) {
+  const dt = el('dt', w.word, box);
+  if (w.seen !== w.word) el('small', 'on the page: ' + w.seen, dt);
+  addSenses(box, w.senses);
+  if (w.related) {
+    el('dt', 'from ' + w.related.word, box).className = 'from';
+    addSenses(box, w.related.senses);
+  }
+}
+
+// ---------- highlights ----------
+function drawMarks(words) {
+  const shown = new Set(words.map(w => w.word)), layer = $('marks'), { width, height } = result.size;
+  layer.textContent = '';
+  layer.style.transform = `rotate(${-result.tilt}rad)`; // the reader straightens tilted pages first
+  for (const { word, bbox } of result.places) {
+    if (!shown.has(word)) continue;
+    const pad = (bbox.y1 - bbox.y0) * .12, b = el('button', '', layer);
+    b.type = 'button'; b.className = 'mark'; b.dataset.word = word; b.setAttribute('aria-label', word);
+    b.style.left = (bbox.x0 - pad) / width * 100 + '%';
+    b.style.top = (bbox.y0 - pad) / height * 100 + '%';
+    b.style.width = (bbox.x1 - bbox.x0 + 2 * pad) / width * 100 + '%';
+    b.style.height = (bbox.y1 - bbox.y0 + 2 * pad) / height * 100 + '%';
+  }
+}
+
+function select(word) {
+  const w = result && result.words.find(w => w.word === word);
+  document.querySelectorAll('.mark').forEach(m => m.classList.toggle('on', !!w && m.dataset.word === word));
+  $('meaning').textContent = '';
+  if (w) { const box = el('div', '', $('meaning')); box.className = 'word'; addWord(box, w); }
+  show('sheet', !!w);
+  $('sheet').scrollTop = 0;
+}
+
+// Words are small on a phone, so a tap picks the nearest highlight within a finger's width.
+$('page').addEventListener('click', e => {
+  if (!result) return;
+  let best = null, near = 24;
+  for (const m of document.querySelectorAll('.mark')) {
+    const r = m.getBoundingClientRect();
+    const d = e.detail === 0 ? (m === e.target ? 0 : Infinity) // keyboard or VoiceOver
+      : Math.hypot(Math.max(r.left - e.clientX, 0, e.clientX - r.right), Math.max(r.top - e.clientY, 0, e.clientY - r.bottom));
+    if (d < near) { near = d; best = m; }
+  }
+  select(best && best.dataset.word);
+  if (best) { // keep the tapped word visible above the meaning
+    const hiddenBy = best.getBoundingClientRect().bottom + 24 - $('sheet').getBoundingClientRect().top;
+    if (hiddenBy > 0) scrollBy({ top: hiddenBy, behavior: 'smooth' });
+  }
+});
+$('close').addEventListener('click', () => select(null));
+
 function render() {
   if (!result) return;
+  select(null);
   const limit = +document.querySelector('[name=level]:checked').value;
   const words = result.words.filter(w => w.freq < limit);
   $('count').textContent = words.length === 0 ? 'No words at this level. Try “More”.'
@@ -104,14 +158,19 @@ function render() {
   list.textContent = '';
   for (const w of words) {
     const box = el('div', '', list); box.className = 'word';
-    const dt = el('dt', w.word, box);
-    if (w.seen !== w.word) el('small', 'on the page: ' + w.seen, dt);
-    addSenses(box, w.senses);
-    if (w.related) {
-      el('dt', 'from ' + w.related.word, box).className = 'from';
-      addSenses(box, w.related.senses);
-    }
+    addWord(box, w);
+    if (!result.places.some(p => p.word === w.word)) continue;
+    const find = el('button', 'Show on page', el('dd', '', box));
+    find.type = 'button'; find.className = 'find';
+    find.addEventListener('click', () => {
+      select(w.word);
+      const mark = document.querySelector('.mark.on');
+      scrollTo({ top: scrollY + mark.getBoundingClientRect().top - innerHeight * .25, behavior: 'smooth' });
+    });
   }
+  drawMarks(words);
+  $('page').classList.remove('waiting');
+  show('summary', true);
   show('unknownBox', result.unknown.length > 0);
   $('unknown').textContent = result.unknown.join(', ');
   $('text').textContent = result.text;
@@ -120,23 +179,27 @@ function render() {
 
 async function handle(file) {
   result = null;
-  show('results', false); show('message', false); show('progress', true);
+  select(null); $('marks').textContent = ''; $('page').classList.add('waiting');
+  show('summary', false); show('results', false); show('message', false); show('progress', true);
   $('pick').classList.add('busy'); $('file').disabled = true;
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   $('preview').src = previewUrl = URL.createObjectURL(file);
-  show('preview', true);
+  show('page', true);
   let problem = 'That image couldn’t be opened. Try a JPEG or PNG photo.';
   try {
     stage('Preparing the photo…');
-    const canvas = await prepare(file).catch(e => { show('preview', false); throw e; });
+    const canvas = await prepare(file).catch(e => { show('page', false); throw e; });
     problem = 'The page reader couldn’t load. Check your connection and try again.';
     stage('Loading the reader and dictionary…');
     const [reader, dict] = await Promise.all([getReader(), getDictionary()]);
     problem = 'The page couldn’t be read. Close the app, reopen it and try again.';
     onProgress = m => { if (m.status === 'recognizing text') stage('Reading the page…', m.progress); };
-    const { data } = await reader.recognize(canvas, { rotateAuto: true });
+    const { data } = await reader.recognize(canvas, { rotateAuto: true }, { text: true, blocks: true });
+    const size = { width: canvas.width, height: canvas.height };
     canvas.width = canvas.height = 0; // give the memory back to iOS
     result = PageWords.analyse(data.text, dict);
+    const ocr = (data.blocks || []).flatMap(b => b.paragraphs).flatMap(p => p.lines).flatMap(l => l.words);
+    Object.assign(result, { size, tilt: data.rotateRadians || 0, places: PageWords.locate(ocr, result.words, dict) });
     if (!result.words.length) {
       result = null;
       problem = 'No English words found. Try a sharper, closer photo with the page upright.';
@@ -169,7 +232,11 @@ try {
   try {
     $('offline').textContent = 'Saving for offline use (about 25 MB)…';
     await navigator.serviceWorker.register('sw.js');
-    if (!navigator.serviceWorker.controller)
+    // A new version arrived: switch to it, unless a page is being read or shown.
+    if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!result && $('progress').hidden) location.reload();
+    }, { once: true });
+    else
       await new Promise(ok => navigator.serviceWorker.addEventListener('controllerchange', ok, { once: true }));
     await Promise.all([getReader(), getDictionary()]); // loads through the service worker, which keeps a copy
     $('offline').textContent = 'Ready. Works offline.';

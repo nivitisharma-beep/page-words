@@ -40,6 +40,46 @@
     return senses.length ? { word: base, senses } : null;
   }
 
+  // Dictionary entry for a word as printed, allowing for "ti" misread as the "fi" ligature.
+  function resolve(word, dict) {
+    const hit = lookup(word, dict);
+    if (!hit.entry && !hit.freq && word.includes('fi')) {
+      const alt = word.replace(/fi/g, 'ti'), altHit = lookup(alt, dict);
+      if (altHit.entry) return { word: alt, ...altHit };
+    }
+    return { word, ...hit };
+  }
+
+  const splitToken = (token, dict) =>
+    token.includes('-') && !has(dict.w, token.toLowerCase()) ? token.split('-') : [token];
+
+  // Match listed words to their places on the page. ocr: [{ text, bbox }] in reading order.
+  function locate(ocr, words, dict) {
+    const listed = new Set(words.map(w => w.word)), out = [];
+    const add = (entry, ...items) => {
+      if (!listed.has(entry)) return false;
+      for (const o of items) out.push({ word: entry, bbox: o.bbox });
+      return true;
+    };
+    for (let i = 0; i < ocr.length; i++) {
+      const text = clean(ocr[i].text);
+      const start = text.match(/([A-Za-z]+)[-\u2010\u2013\u2014][lIi1|.,:;'!]?$/);
+      if (start) { // split across lines: the rest is the next word, or the one after a stray mark
+        const rest = ocr.slice(i + 1, i + 3).find(o => {
+          const m = clean(o.text).match(/^[a-z]+/);
+          return m && add(lookup((start[1] + m[0]).toLowerCase(), dict).entry, ocr[i], o);
+        });
+        if (rest) continue;
+      }
+      for (const m of text.matchAll(/[A-Za-z]+(?:[-'][A-Za-z]+)*/g)) {
+        const token = m[0].replace(/'s$/i, '');
+        if (token.includes("'")) continue;
+        if (splitToken(token, dict).some(p => p.length > 3 && add(resolve(p.toLowerCase(), dict).entry, ocr[i]))) break;
+      }
+    }
+    return out;
+  }
+
   function clean(text) {
     return text.normalize('NFKC').replace(/[\u2018\u2019]/g, "'").replace(/\u00ad/g, '-');
   }
@@ -62,17 +102,12 @@
         const starts = !/[A-Za-z0-9,;]["')\]]*\s*$/.test(before);
         const token = m[0].replace(/'s$/i, '');
         if (token.includes("'")) continue;
-        const parts = token.includes('-') && !has(dict.w, token.toLowerCase()) ? token.split('-') : [token];
+        const parts = splitToken(token, dict);
         for (const part of parts) {
-          let word = part.toLowerCase();
-          if (word.length < 4) continue;
+          if (part.length < 4) continue;
           const isName = /^[A-Z]/.test(part) && !starts && !heading;
-          let hit = lookup(word, dict);
-          if (!hit.entry && !hit.freq && word.includes('fi')) { // "ti" is often misread as the "fi" ligature
-            const alt = word.replace(/fi/g, 'ti'), altHit = lookup(alt, dict);
-            if (altHit.entry) { word = alt; hit = altHit; }
-          }
           if (isName) continue;
+          const hit = resolve(part.toLowerCase(), dict), word = hit.word;
           if (hit.entry) {
             if (!found.has(hit.entry)) found.set(hit.entry, { word: hit.entry, seen: word, freq: hit.freq, senses: dict.w[hit.entry], related: related(hit.entry, dict) });
           } else if (!hit.freq) unknown.set(word, part);
@@ -82,6 +117,6 @@
     return { text: text.trim(), words: [...found.values()], unknown: [...unknown.values()] };
   }
 
-  root.PageWords = { analyse };
+  root.PageWords = { analyse, locate };
   if (typeof module !== 'undefined') module.exports = root.PageWords;
 })(typeof self !== 'undefined' ? self : globalThis);
