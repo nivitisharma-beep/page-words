@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Page Words</title>
-<meta name="description" content="Photograph a page and get the meanings of its difficult words.">
+<meta name="description" content="Photograph a page and tap any word for its meaning.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Page Words">
@@ -17,57 +17,46 @@
 </head>
 <body>
 <main>
-  <header>
+  <section id="welcome">
     <h1>Page Words</h1>
+    <p class="lead">Take a photo of the page you’re reading, then tap any word to see what it means.</p>
     <p id="offline" role="status"></p>
-  </header>
-
-  <section id="controls">
-    <label class="pick" id="pick">
-      <input type="file" id="file" accept="image/*">
-      <span>Choose or take a photo</span>
-    </label>
-    <fieldset>
-      <legend>Words to list</legend>
-      <div class="seg">
-        <label><input type="radio" name="level" value="50"><span>Hardest</span></label>
-        <label><input type="radio" name="level" value="200" checked><span>Difficult</span></label>
-        <label><input type="radio" name="level" value="800"><span>More</span></label>
-      </div>
-    </fieldset>
+    <p class="credit">Meanings from Simple English Wiktionary (CC BY-SA) and WordNet.</p>
   </section>
 
-  <div id="summary" hidden>
-    <h2 id="count"></h2>
-    <p id="hint">Tap a highlighted word to see its meaning. Pinch to zoom.</p>
-  </div>
-  <div id="page" hidden>
-    <img id="preview" alt="Your page">
-    <div id="marks"></div>
-  </div>
-
-  <div id="progress" hidden>
-    <p id="stage" role="status"></p>
-    <progress id="bar" max="1" value="0"></progress>
-  </div>
   <p id="message" role="alert" hidden></p>
 
+  <div id="page" hidden>
+    <div id="sheetOfPaper">
+      <img id="preview" alt="Your page">
+      <div id="marks"></div>
+    </div>
+  </div>
+
   <section id="results" hidden>
-    <dl id="list"></dl>
-    <details id="unknownBox" hidden>
-      <summary>Not in the dictionary</summary>
-      <p>These may be names, or words the photo didn't show clearly.</p>
-      <p id="unknown"></p>
-    </details>
-    <details>
-      <summary>Text read from the page</summary>
-      <p id="text"></p>
-    </details>
+    <h2 id="count"></h2>
+    <ul id="list"></ul>
   </section>
 </main>
-<aside id="sheet" aria-live="polite" hidden>
-  <button id="close" type="button" aria-label="Close">✕</button>
-  <dl id="meaning"></dl>
+
+<div id="bar">
+  <div id="progress" hidden>
+    <p id="stage" role="status"></p>
+    <progress id="amount" max="1" value="0"></progress>
+  </div>
+  <div id="actions">
+    <label class="scan"><input type="file" id="camera" accept="image/*" capture="environment"><span id="scanText">Scan a page</span></label>
+    <label class="photos"><input type="file" id="library" accept="image/*"><span>Photos</span></label>
+  </div>
+</div>
+
+<aside id="card" aria-label="Meaning" hidden>
+  <div id="meaning" aria-live="polite"></div>
+  <nav>
+    <button id="prev" type="button">Previous</button>
+    <button id="close" type="button">Close</button>
+    <button id="next" type="button">Next</button>
+  </nav>
 </aside>
 <script src="vendor/tesseract.min.js"></script>
 <script src="words.js"></script>

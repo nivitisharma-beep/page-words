@@ -1,13 +1,16 @@
 // Change VERSION whenever any file changes, so phones pick up the update.
-const VERSION = 'page-words-2';
+const VERSION = 'page-words-3';
 // Dictionary and reader files: large, so kept across versions. Raise this only if they change.
 const LARGE = 'page-words-large-1';
+const WORDS = 'data/words-2.json'; // give the file a new name whenever it changes
 const isLarge = path => /\/(data|vendor\/core)\//.test(path);
 const SHELL = ['./', 'style.css', 'words.js', 'app.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png',
   'vendor/tesseract.min.js', 'vendor/worker.min.js'];
 
 self.addEventListener('install', e => e.waitUntil(
-  caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
+  caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' }))))
+    .then(() => caches.open(LARGE)).then(async c => await c.match(WORDS) || c.add(WORDS)) // a new dictionary arrives with the update
+    .then(() => self.skipWaiting())));
 
 self.addEventListener('activate', e => e.waitUntil(
   (async () => {
@@ -21,6 +24,7 @@ self.addEventListener('activate', e => e.waitUntil(
       }
       await caches.delete(name);
     }
+    await large.delete('data/dictionary.json'); // replaced by WORDS
     await self.clients.claim();
   })()));
 

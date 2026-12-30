@@ -1,10 +1,10 @@
 # Page Words
 
-Photograph a page; get its difficult words with meanings. Everything runs on the phone, with no AI, account or server.
+Photograph a page of a novel, then tap any word for its meaning. Everything runs on the phone, with no AI, account or server.
 
 - Reading the page: Tesseract's classic pattern-matching engine (its neural network is not used).
-- Meanings: WordNet dictionary, bundled in `data/dictionary.json`.
-- "Difficult" means rarely used, according to SUBTLEX word counts. The cut-offs are the `value`s of the level buttons in `index.html`.
+- Meanings: Simple English Wiktionary first (written for learners), WordNet for words it lacks. Both are bundled in `data/words-2.json`.
+- Highlights: every word outside roughly the 800 most used, by SUBTLEX counts; rarer words are a stronger yellow. The cut-offs are `COMMON` and `RARE` in `words.js`.
 
 ## Put it on an iPhone
 
@@ -22,3 +22,4 @@ After changing any file, raise `VERSION` in `sw.js` and upload again. If you cha
 `npx serve .` in this folder, then open the address it prints.
 
 Tesseract.js: Apache-2.0. WordNet: see `data/WORDNET-LICENSE.txt`.
+Simple English Wiktionary text, via kaikki.org: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), shortened and combined with WordNet; `data/words-2.json` is shared under the same licence.
