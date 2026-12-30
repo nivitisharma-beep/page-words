@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Page Words</title>
+<meta name="description" content="Photograph a page and get the meanings of its difficult words.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Page Words">
+<meta name="theme-color" content="#f6f7f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151a18" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Page Words</h1>
+    <p id="offline" role="status"></p>
+  </header>
+
+  <section id="controls">
+    <label class="pick" id="pick">
+      <input type="file" id="file" accept="image/*">
+      <span>Choose or take a photo</span>
+    </label>
+    <img id="preview" alt="Your page" hidden>
+    <fieldset>
+      <legend>Words to list</legend>
+      <div class="seg">
+        <label><input type="radio" name="level" value="50"><span>Hardest</span></label>
+        <label><input type="radio" name="level" value="200" checked><span>Difficult</span></label>
+        <label><input type="radio" name="level" value="800"><span>More</span></label>
+      </div>
+    </fieldset>
+  </section>
+
+  <div id="progress" hidden>
+    <p id="stage" role="status"></p>
+    <progress id="bar" max="1" value="0"></progress>
+  </div>
+  <p id="message" role="alert" hidden></p>
+
+  <section id="results" hidden>
+    <h2 id="count"></h2>
+    <dl id="list"></dl>
+    <details id="unknownBox" hidden>
+      <summary>Not in the dictionary</summary>
+      <p>These may be names, or words the photo didn't show clearly.</p>
+      <p id="unknown"></p>
+    </details>
+    <details>
+      <summary>Text read from the page</summary>
+      <p id="text"></p>
+    </details>
+  </section>
+</main>
+<script src="vendor/tesseract.min.js"></script>
+<script src="words.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
