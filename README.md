@@ -4,6 +4,7 @@ Photograph a page of a novel, then tap any word for its meaning. Everything runs
 
 - Reading the page: Tesseract's classic pattern-matching engine (its neural network is not used).
 - PDFs: pdf.js. Pages with real text are read directly; scanned pages go through Tesseract. The last PDF and your page are kept on the phone.
+- The fixed "No Exit" button opens a PDF the reader adds once; it is stored only on their phone. Never commit book files here: this site is public.
 - Meanings: Simple English Wiktionary first (written for learners), WordNet for words it lacks. Both are bundled in `data/words-2.json`.
 - Highlights: every word outside roughly the 800 most used, by SUBTLEX counts; rarer words are a stronger yellow. The cut-offs are `COMMON` and `RARE` in `words.js`.
 

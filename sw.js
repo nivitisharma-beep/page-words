@@ -1,5 +1,5 @@
 // Change VERSION whenever any file changes, so phones pick up the update.
-const VERSION = 'page-words-4';
+const VERSION = 'page-words-5';
 // Dictionary and reader files: large, so kept across versions. Raise this only if they change.
 const LARGE = 'page-words-large-1';
 const WORDS = 'data/words-2.json'; // give the file a new name whenever it changes

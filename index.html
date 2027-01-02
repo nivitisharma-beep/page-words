@@ -36,6 +36,8 @@
     </div>
   </div>
 
+  <button id="readPicture" type="button" hidden>Read the words in this picture</button>
+
   <section id="results" hidden>
     <h2 id="count"></h2>
     <ul id="list"></ul>
@@ -46,8 +48,11 @@
   <div id="progress" hidden>
     <p id="stage" role="status"></p>
     <progress id="amount" max="1" value="0"></progress>
+    <button id="stop" type="button" hidden>Stop</button>
   </div>
   <div id="actions">
+    <button id="pinned" type="button"><b>No Exit</b><span id="pinnedNote">Add the PDF once</span></button>
+    <input type="file" id="pinnedFile" accept="application/pdf,.pdf" aria-label="Choose the No Exit PDF" tabindex="-1" hidden>
     <label class="scan"><input type="file" id="camera" accept="image/*" capture="environment"><span id="scanText">Scan a page</span></label>
     <label class="photos"><input type="file" id="library" accept="image/*,application/pdf,.pdf"><span>Photo or PDF</span></label>
   </div>

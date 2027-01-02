@@ -2,6 +2,7 @@ const $ = id => document.getElementById(id);
 const POS = { n: 'noun', v: 'verb', a: 'adjective', r: 'adverb', p: 'preposition', c: 'joining word', o: 'pronoun', d: 'determiner', i: 'exclamation', t: 'short form' };
 const LEGACY_ENGINE = 0; // Tesseract's classic pattern matcher, not its neural network
 let page = null;   // the page on screen: { items, listed }
+let pinned = null; // the PDF behind the fixed button: { name, blob }
 let book = null;   // the open PDF: { doc, name, size, pages, n }
 let current = null, dictionary = null, previewUrl = null, onProgress = () => {};
 
@@ -208,7 +209,7 @@ const orSay = (promise, text) => promise.catch(e => { throw e.shown ? e : proble
 
 async function work(job) {
   resetPhoto();
-  for (const id of ['welcome', 'results', 'message', 'actions', 'pager']) show(id, false);
+  for (const id of ['welcome', 'results', 'message', 'actions', 'pager', 'readPicture']) show(id, false);
   show('progress', true);
   stage('Opening…');
   scrollTo({ top: 0, behavior: 'instant' });
@@ -221,6 +222,7 @@ async function work(job) {
     show('message', true);
   } finally {
     onProgress = () => {};
+    $('page').classList.remove('waiting');
     show('progress', false);
     show('pager', !!book); show('actions', !book); show('bookHead', !!book);
     $('scanText').textContent = 'Scan next page';
@@ -242,8 +244,12 @@ async function recognise(canvas) {
   stage('Loading the reader…');
   const reader = await orSay(getReader(), 'The page reader couldn’t load. Check your connection and try again.');
   onProgress = m => { if (m.status === 'recognizing text') stage('Reading the page…', m.progress); };
-  const { data } = await orSay(reader.recognize(canvas, { rotateAuto: true }, { text: true, blocks: true }),
-    'The page couldn’t be read. Close the app, reopen it and try again.');
+  const stopped = new Promise((_, no) => {
+    $('stop').onclick = () => { reader.terminate(); getReader.reset(); no(problem('Stopped reading this page.')); };
+  });
+  show('stop', true);
+  const { data } = await orSay(Promise.race([reader.recognize(canvas, { rotateAuto: true }, { text: true, blocks: true }), stopped]),
+    'The page couldn’t be read. Close the app, reopen it and try again.').finally(() => show('stop', false));
   const lines = (data.blocks || []).flatMap(b => b.paragraphs).flatMap(p => p.lines).map(l => l.words);
   return { items: PageWords.read(lines, dictionary), tilt: -(data.rotateRadians || 0) };
 }
@@ -266,7 +272,8 @@ const readPhoto = file => work(async () => {
 });
 
 // ---------- PDFs ----------
-const openBook = (name, blob, isNew) => work(async () => {
+const openBook = (name, blob, slot) => // slot: where to keep a newly chosen PDF
+   work(async () => {
   show('page', false); show('bookHead', false);
   if (book) { book.doc.destroy(); book = null; }
   stage('Opening the PDF…');
@@ -278,14 +285,14 @@ const openBook = (name, blob, isNew) => work(async () => {
   $('bookName').textContent = name;
   $('pages').textContent = 'of ' + book.pages;
   $('pageNo').style.width = Math.max(3, String(book.pages).length) + 1.5 + 'ch';
-  if (isNew) {
+  if (slot) {
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-    saveBook(name, blob).catch(e => console.warn('PDF not saved for next time', e));
+    saveBook(slot, name, blob).then(offerBook, e => console.warn('PDF not saved for next time', e));
   }
   await readPdfPage(getPlace(name, blob.size));
 });
 
-async function readPdfPage(n) {
+async function readPdfPage(n, readPictures = false) {
   n = Math.min(book.pages, Math.max(1, n));
   book.n = n;
   $('pageNo').value = n;
@@ -300,6 +307,15 @@ async function readPdfPage(n) {
   await loadDictionary();
   let items = PageWords.read(await pdfLines(pdfPage, viewport), dictionary), tilt = 0;
   if (await isScan(pdfPage, items)) {
+    // A picture in a book of real text is usually a cover or drawing: slow to read, so only on request.
+    if (book.text === undefined) book.text = await hasRealText(book.doc);
+    if (book.text && !readPictures) {
+      canvas.width = canvas.height = 0;
+      $('page').classList.remove('waiting');
+      show('readPicture', true);
+      if (hasWords(items)) render(items, size, 0);
+      return;
+    }
     const ctx = canvas.getContext('2d'), data = ctx.getImageData(0, 0, size.width, size.height);
     evenLight(data.data, size.width, size.height);
     ctx.putImageData(data, 0, 0);
@@ -317,6 +333,7 @@ function goTo(n) {
   if (!Number.isFinite(n) || n === book.n) { $('pageNo').value = book.n; return; }
   work(() => readPdfPage(n));
 }
+$('readPicture').addEventListener('click', () => work(() => readPdfPage(book.n, true)));
 $('back').addEventListener('click', () => goTo(book.n - 1));
 $('forward').addEventListener('click', () => goTo(book.n + 1));
 $('jump').addEventListener('submit', e => { e.preventDefault(); $('pageNo').blur(); goTo(parseInt($('pageNo').value, 10)); });
@@ -326,27 +343,42 @@ $('closeBook').addEventListener('click', () => {
   if (!$('progress').hidden) return;
   book.doc.destroy(); book = null;
   resetPhoto();
-  for (const id of ['page', 'results', 'message', 'pager', 'bookHead']) show(id, false);
+  for (const id of ['page', 'results', 'message', 'pager', 'bookHead', 'readPicture']) show(id, false);
   show('welcome', true); show('actions', true);
   offerBook();
 });
 
 // "Continue" on the first screen
 async function offerBook() {
-  const saved = await loadBook().catch(() => null);
+  pinned = await loadBook('pinned').catch(() => null);
+  if (pinned) $('pinnedNote').textContent = 'Page ' + getPlace(pinned.name, pinned.blob.size);
+  const saved = await loadBook('current').catch(() => null);
   if (!saved || !saved.blob) return;
   $('resumeName').textContent = saved.name;
   $('resumePage').textContent = 'Continue from page ' + getPlace(saved.name, saved.blob.size);
-  $('resume').onclick = () => openBook(saved.name, saved.blob, false);
+  $('resume').onclick = () => openBook(saved.name, saved.blob);
   show('resume', true);
 }
 offerBook();
+
+// The fixed button. This site is public, so the book itself is never part of it:
+// the reader picks their own copy once and it stays on their phone.
+const PINNED = 'No Exit';
+$('pinned').addEventListener('click', () => pinned ? openBook(pinned.name, pinned.blob) : $('pinnedFile').click());
+$('pinnedFile').addEventListener('change', e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (file) openBook(PINNED, file, 'pinned');
+});
 
 for (const id of ['camera', 'library']) $(id).addEventListener('change', e => {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
-  if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) openBook(file.name.replace(/\.pdf$/i, ''), file, true);
+  if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+    const name = file.name.replace(/\.pdf$/i, '');
+    if (/^no[ _-]*exit\b/i.test(name)) openBook(PINNED, file, 'pinned'); else openBook(name, file, 'current');
+  }
   else readPhoto(file);
 });
 

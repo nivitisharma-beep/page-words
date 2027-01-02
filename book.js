@@ -1,7 +1,12 @@
 // PDFs: opening, drawing pages, reading their text, and remembering where you were.
 
 // Run a loader once and share the result; allow a retry if it fails.
-const once = make => { let p; return () => p || (p = make().catch(e => { p = null; throw e; })); };
+const once = make => {
+  let p = null;
+  const get = () => p || (p = make().catch(e => { p = null; throw e; }));
+  get.reset = () => { p = null; };
+  return get;
+};
 
 const getPdf = once(async () => {
   const lib = await import('./vendor/pdf/pdf.min.mjs');
@@ -66,6 +71,16 @@ async function pdfLines(pdfPage, viewport) {
   return lines;
 }
 
+// Does this PDF hold real text? Looks at a few pages from the middle, past covers and title pages.
+async function hasRealText(doc) {
+  for (const part of [.5, .3, .7]) {
+    const page = await doc.getPage(Math.max(1, Math.ceil(doc.numPages * part)));
+    const { items } = await page.getTextContent();
+    if (items.map(i => i.str || '').join(' ').split(/\s+/).length > 40) return true;
+  }
+  return false;
+}
+
 // Is the PDF's own text worth using, or is this page really a picture of text?
 async function isScan(pdfPage, items) {
   const words = items.filter(i => i.seen.length > 2);
@@ -88,8 +103,9 @@ function withStore(mode, use) {
     };
   });
 }
-const loadBook = () => withStore('readonly', s => s.get('current'));
-const saveBook = (name, blob) => withStore('readwrite', s => s.put({ name, blob }, 'current'));
+// Slots: 'current' is the last PDF opened, 'pinned' is the one behind the fixed button.
+const loadBook = slot => withStore('readonly', s => s.get(slot));
+const saveBook = (slot, name, blob) => withStore('readwrite', s => s.put({ name, blob }, slot));
 
 const placeKey = (name, size) => 'page:' + size + ':' + name;
 function getPlace(name, size) { try { return +localStorage.getItem(placeKey(name, size)) || 1; } catch { return 1; } }
