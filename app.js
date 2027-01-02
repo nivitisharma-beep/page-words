@@ -2,11 +2,10 @@ const $ = id => document.getElementById(id);
 const POS = { n: 'noun', v: 'verb', a: 'adjective', r: 'adverb', p: 'preposition', c: 'joining word', o: 'pronoun', d: 'determiner', i: 'exclamation', t: 'short form' };
 const LEGACY_ENGINE = 0; // Tesseract's classic pattern matcher, not its neural network
 let page = null;   // the page on screen: { items, listed }
+let book = null;   // the open PDF: { doc, name, size, pages, n }
 let current = null, dictionary = null, previewUrl = null, onProgress = () => {};
 
 // ---------- loading ----------
-const once = make => { let p; return () => p || (p = make().catch(e => { p = null; throw e; })); };
-
 const getDictionary = once(async () => {
   const r = await fetch('data/words-2.json');
   if (!r.ok) throw new Error('dictionary ' + r.status);
@@ -97,7 +96,9 @@ function cropToText(items, { width, height }, tilt) {
       ys.push(height / 2 + dx * Math.sin(tilt) + dy * Math.cos(tilt));
     }
   const pad = width * .025, low = a => a.reduce((m, v) => Math.min(m, v)), high = a => a.reduce((m, v) => Math.max(m, v));
-  const x0 = Math.max(0, low(xs) - pad), x1 = Math.min(width, high(xs) + pad);
+  let x0 = Math.max(0, low(xs) - pad), x1 = Math.min(width, high(xs) + pad);
+  const least = width * .6; // don't blow up a page with only a few words
+  if (x1 - x0 < least) { x0 = Math.min(width - least, Math.max(0, (x0 + x1 - least) / 2)); x1 = x0 + least; }
   const y0 = Math.max(0, low(ys) - pad), y1 = Math.min(height, high(ys) + pad);
   $('page').style.aspectRatio = (x1 - x0) + ' / ' + (y1 - y0);
   Object.assign($('sheetOfPaper').style, {
@@ -200,63 +201,168 @@ $('page').addEventListener('click', e => {
   select(best && best.item);
 });
 
-// ---------- scanning ----------
-async function handle(file) {
+// ---------- reading pages ----------
+// Errors carry the sentence to show the reader.
+const problem = (text, cause) => Object.assign(new Error(text, { cause }), { shown: text });
+const orSay = (promise, text) => promise.catch(e => { throw e.shown ? e : problem(text, e); });
+
+async function work(job) {
   resetPhoto();
-  show('welcome', false); show('results', false); show('message', false); show('actions', false); show('progress', true);
-  if (previewUrl) URL.revokeObjectURL(previewUrl);
-  $('preview').src = previewUrl = URL.createObjectURL(file);
-  show('page', true);
+  for (const id of ['welcome', 'results', 'message', 'actions', 'pager']) show(id, false);
+  show('progress', true);
+  stage('Opening…');
   scrollTo({ top: 0, behavior: 'instant' });
-  let problem = 'That image couldn’t be opened. Try a JPEG or PNG photo.';
   try {
-    stage('Preparing the photo…');
-    const canvas = await prepare(file).catch(e => { show('page', false); throw e; });
-    problem = 'The page reader couldn’t load. Check your connection and try again.';
-    stage('Loading the dictionary…');
-    const [reader, dict] = await Promise.all([getReader(), getDictionary()]);
-    dictionary = dict;
-    problem = 'The page couldn’t be read. Close the app, reopen it and try again.';
-    onProgress = m => { if (m.status === 'recognizing text') stage('Reading the page…', m.progress); };
-    const { data } = await reader.recognize(canvas, { rotateAuto: true }, { text: true, blocks: true });
-    const size = { width: canvas.width, height: canvas.height };
-    canvas.width = canvas.height = 0; // give the memory back to iOS
-    const lines = (data.blocks || []).flatMap(b => b.paragraphs).flatMap(p => p.lines).map(l => l.words);
-    const items = PageWords.read(lines, dict);
-    if (!items.some(i => i.entry && i.seen.length > 2)) {
-      problem = 'No English words found. Try a sharper, closer photo with the page upright.';
-      throw new Error('no text');
-    }
-    render(items, size, -(data.rotateRadians || 0));
+    await job();
   } catch (e) {
-    console.warn(e);
+    console.warn(e, e.cause || '');
     page = null;
-    $('message').textContent = problem; show('message', true);
+    $('message').textContent = e.shown || 'Something went wrong. Close the app, reopen it and try again.';
+    show('message', true);
   } finally {
     onProgress = () => {};
-    show('progress', false); show('actions', true);
+    show('progress', false);
+    show('pager', !!book); show('actions', !book); show('bookHead', !!book);
     $('scanText').textContent = 'Scan next page';
   }
 }
+
+function showPicture(blob) {
+  if (previewUrl) URL.revokeObjectURL(previewUrl);
+  $('preview').src = previewUrl = URL.createObjectURL(blob);
+  show('page', true);
+}
+
+async function loadDictionary() {
+  dictionary = await orSay(getDictionary(), 'The dictionary couldn’t load. Check your connection and try again.');
+}
+
+// Read a picture of text.
+async function recognise(canvas) {
+  stage('Loading the reader…');
+  const reader = await orSay(getReader(), 'The page reader couldn’t load. Check your connection and try again.');
+  onProgress = m => { if (m.status === 'recognizing text') stage('Reading the page…', m.progress); };
+  const { data } = await orSay(reader.recognize(canvas, { rotateAuto: true }, { text: true, blocks: true }),
+    'The page couldn’t be read. Close the app, reopen it and try again.');
+  const lines = (data.blocks || []).flatMap(b => b.paragraphs).flatMap(p => p.lines).map(l => l.words);
+  return { items: PageWords.read(lines, dictionary), tilt: -(data.rotateRadians || 0) };
+}
+const hasWords = items => items.some(i => i.entry && i.seen.length > 2);
+
+const readPhoto = file => work(async () => {
+  book = null; show('bookHead', false);
+  showPicture(file);
+  stage('Preparing the photo…');
+  const canvas = await prepare(file).catch(e => {
+    show('page', false);
+    throw problem('That file couldn’t be opened. Choose a photo or a PDF.', e);
+  });
+  await loadDictionary();
+  const { items, tilt } = await recognise(canvas);
+  const size = { width: canvas.width, height: canvas.height };
+  canvas.width = canvas.height = 0; // give the memory back to iOS
+  if (!hasWords(items)) throw problem('No English words found. Try a sharper, closer photo with the page upright.');
+  render(items, size, tilt);
+});
+
+// ---------- PDFs ----------
+const openBook = (name, blob, isNew) => work(async () => {
+  show('page', false); show('bookHead', false);
+  if (book) { book.doc.destroy(); book = null; }
+  stage('Opening the PDF…');
+  const doc = await openPdf(blob).catch(e => {
+    throw problem(e.name === 'PasswordException' ? 'This PDF is locked with a password, so it can’t be opened here.'
+      : 'That PDF couldn’t be opened. It may be damaged or not fully downloaded.', e);
+  });
+  book = { doc, name, size: blob.size, pages: doc.numPages };
+  $('bookName').textContent = name;
+  $('pages').textContent = 'of ' + book.pages;
+  $('pageNo').style.width = Math.max(3, String(book.pages).length) + 1.5 + 'ch';
+  if (isNew) {
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    saveBook(name, blob).catch(e => console.warn('PDF not saved for next time', e));
+  }
+  await readPdfPage(getPlace(name, blob.size));
+});
+
+async function readPdfPage(n) {
+  n = Math.min(book.pages, Math.max(1, n));
+  book.n = n;
+  $('pageNo').value = n;
+  $('back').disabled = n === 1; $('forward').disabled = n === book.pages;
+  setPlace(book.name, book.size, n);
+  stage('Opening page ' + n + '…');
+  const say = 'Page ' + n + ' couldn’t be opened. Try another page.';
+  const pdfPage = await orSay(book.doc.getPage(n), say);
+  const { canvas, viewport } = await orSay(drawPdfPage(pdfPage), say);
+  const size = { width: canvas.width, height: canvas.height };
+  showPicture(await new Promise(ok => canvas.toBlob(ok, 'image/jpeg', .9)));
+  await loadDictionary();
+  let items = PageWords.read(await pdfLines(pdfPage, viewport), dictionary), tilt = 0;
+  if (await isScan(pdfPage, items)) {
+    const ctx = canvas.getContext('2d'), data = ctx.getImageData(0, 0, size.width, size.height);
+    evenLight(data.data, size.width, size.height);
+    ctx.putImageData(data, 0, 0);
+    const scan = await recognise(canvas);
+    if (!hasWords(items) || scan.items.length > items.length) ({ items, tilt } = scan);
+  }
+  canvas.width = canvas.height = 0;
+  pdfPage.cleanup();
+  if (!hasWords(items)) { $('page').classList.remove('waiting'); throw problem('No words found on page ' + n + '.'); }
+  render(items, size, tilt);
+}
+
+function goTo(n) {
+  if (!book || !$('progress').hidden) return;
+  if (!Number.isFinite(n) || n === book.n) { $('pageNo').value = book.n; return; }
+  work(() => readPdfPage(n));
+}
+$('back').addEventListener('click', () => goTo(book.n - 1));
+$('forward').addEventListener('click', () => goTo(book.n + 1));
+$('jump').addEventListener('submit', e => { e.preventDefault(); $('pageNo').blur(); goTo(parseInt($('pageNo').value, 10)); });
+$('pageNo').addEventListener('change', () => goTo(parseInt($('pageNo').value, 10)));
+$('pageNo').addEventListener('focus', () => $('pageNo').select());
+$('closeBook').addEventListener('click', () => {
+  if (!$('progress').hidden) return;
+  book.doc.destroy(); book = null;
+  resetPhoto();
+  for (const id of ['page', 'results', 'message', 'pager', 'bookHead']) show(id, false);
+  show('welcome', true); show('actions', true);
+  offerBook();
+});
+
+// "Continue" on the first screen
+async function offerBook() {
+  const saved = await loadBook().catch(() => null);
+  if (!saved || !saved.blob) return;
+  $('resumeName').textContent = saved.name;
+  $('resumePage').textContent = 'Continue from page ' + getPlace(saved.name, saved.blob.size);
+  $('resume').onclick = () => openBook(saved.name, saved.blob, false);
+  show('resume', true);
+}
+offerBook();
+
 for (const id of ['camera', 'library']) $(id).addEventListener('change', e => {
   const file = e.target.files[0];
   e.target.value = '';
-  if (file) handle(file);
+  if (!file) return;
+  if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) openBook(file.name.replace(/\.pdf$/i, ''), file, true);
+  else readPhoto(file);
 });
 
 // ---------- offline ----------
 (async () => {
   if (!('serviceWorker' in navigator)) return;
   try {
-    $('offline').textContent = 'Saving for offline use (about 25 MB)…';
+    $('offline').textContent = 'Saving for offline use (about 27 MB)…';
     await navigator.serviceWorker.register('sw.js');
     // A new version arrived: switch to it, unless a page is being read or shown.
     if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!page && $('progress').hidden) location.reload();
+      if (!page && !book && $('progress').hidden) location.reload();
     }, { once: true });
     else
       await new Promise(ok => navigator.serviceWorker.addEventListener('controllerchange', ok, { once: true }));
-    await Promise.all([getReader(), getDictionary()]); // loads through the service worker, which keeps a copy
+    await Promise.all([getReader(), getDictionary(), getPdf()]); // loads through the service worker, which keeps a copy
     $('offline').textContent = 'Ready. Works offline.';
   } catch (e) {
     console.warn(e);

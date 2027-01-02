@@ -19,10 +19,13 @@
 <main>
   <section id="welcome">
     <h1>Page Words</h1>
-    <p class="lead">Take a photo of the page you’re reading, then tap any word to see what it means.</p>
+    <p class="lead">Take a photo of the page you’re reading, or open a PDF. Then tap any word to see what it means.</p>
+    <button id="resume" type="button" hidden><b id="resumeName"></b><span id="resumePage"></span></button>
     <p id="offline" role="status"></p>
     <p class="credit">Meanings from Simple English Wiktionary (CC BY-SA) and WordNet.</p>
   </section>
+
+  <header id="bookHead" hidden><span id="bookName"></span><button id="closeBook" type="button">Close PDF</button></header>
 
   <p id="message" role="alert" hidden></p>
 
@@ -46,20 +49,31 @@
   </div>
   <div id="actions">
     <label class="scan"><input type="file" id="camera" accept="image/*" capture="environment"><span id="scanText">Scan a page</span></label>
-    <label class="photos"><input type="file" id="library" accept="image/*"><span>Photos</span></label>
+    <label class="photos"><input type="file" id="library" accept="image/*,application/pdf,.pdf"><span>Photo or PDF</span></label>
+  </div>
+  <div id="pager" hidden>
+    <button id="back" type="button" aria-label="Previous page">‹</button>
+    <form id="jump" novalidate>
+      <label for="pageNo">Page</label>
+      <input id="pageNo" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="go">
+      <span id="pages"></span>
+      <button type="submit">Go</button>
+    </form>
+    <button id="forward" type="button" aria-label="Next page">›</button>
   </div>
 </div>
 
 <aside id="card" aria-label="Meaning" hidden>
   <div id="meaning" aria-live="polite"></div>
   <nav>
-    <button id="prev" type="button">Previous</button>
+    <button id="prev" type="button">Previous word</button>
     <button id="close" type="button">Close</button>
-    <button id="next" type="button">Next</button>
+    <button id="next" type="button">Next word</button>
   </nav>
 </aside>
 <script src="vendor/tesseract.min.js"></script>
 <script src="words.js"></script>
+<script src="book.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

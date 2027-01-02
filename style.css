@@ -51,3 +51,16 @@ progress{width:100%;accent-color:var(--accent)}
 #card nav button{min-height:54px;border:0;background:none;color:var(--accent);font:600 17px -apple-system,system-ui,sans-serif;cursor:pointer}
 button:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
 @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+
+#resume{display:block;width:100%;margin:0 0 24px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--raised);color:inherit;font:inherit;text-align:left;cursor:pointer}
+#resume b{display:block;font:700 20px/1.25 var(--serif);overflow-wrap:anywhere}
+#resume span{color:var(--accent);font-size:16px;font-weight:600}
+#bookHead{display:flex;align-items:center;gap:12px;padding:4px 8px 4px 20px}
+#bookName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--soft);font-size:16px}
+#closeBook{min-height:44px;padding:0 12px;border:0;background:none;color:var(--accent);font:600 16px -apple-system,system-ui,sans-serif;cursor:pointer}
+#pager{display:grid;grid-template-columns:56px 1fr 56px;gap:8px;align-items:center}
+#pager>button{height:54px;border:0;border-radius:14px;background:var(--accent);color:var(--on);font-size:30px;line-height:1;cursor:pointer}
+#pager>button:disabled{opacity:.3}
+#jump{display:flex;align-items:center;justify-content:center;gap:7px;font-size:17px;white-space:nowrap}
+#pageNo{height:44px;min-width:0;padding:0 4px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit;font:600 17px -apple-system,system-ui,sans-serif;text-align:center}
+#jump button{height:44px;padding:0 10px;border:0;background:none;color:var(--accent);font:600 17px -apple-system,system-ui,sans-serif;cursor:pointer}

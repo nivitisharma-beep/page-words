@@ -1,15 +1,20 @@
 // Change VERSION whenever any file changes, so phones pick up the update.
-const VERSION = 'page-words-3';
+const VERSION = 'page-words-4';
 // Dictionary and reader files: large, so kept across versions. Raise this only if they change.
 const LARGE = 'page-words-large-1';
 const WORDS = 'data/words-2.json'; // give the file a new name whenever it changes
-const isLarge = path => /\/(data|vendor\/core)\//.test(path);
-const SHELL = ['./', 'style.css', 'words.js', 'app.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png',
+const PDF = ['pdf.min.mjs', 'pdf.worker.min.mjs',
+  'fonts/FoxitDingbats.pfb', 'fonts/FoxitFixed.pfb', 'fonts/FoxitFixedBold.pfb', 'fonts/FoxitFixedBoldItalic.pfb', 
+  'fonts/FoxitFixedItalic.pfb', 'fonts/FoxitSerif.pfb', 'fonts/FoxitSerifBold.pfb', 'fonts/FoxitSerifBoldItalic.pfb', 
+  'fonts/FoxitSerifItalic.pfb', 'fonts/FoxitSymbol.pfb', 'fonts/LiberationSans-Bold.ttf', 'fonts/LiberationSans-BoldItalic.ttf', 
+  'fonts/LiberationSans-Italic.ttf', 'fonts/LiberationSans-Regular.ttf'].map(f => 'vendor/pdf/' + f);
+const isLarge = path => /\/(data|vendor\/core|vendor\/pdf)\//.test(path);
+const SHELL = ['./', 'style.css', 'words.js', 'book.js', 'app.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png',
   'vendor/tesseract.min.js', 'vendor/worker.min.js'];
 
 self.addEventListener('install', e => e.waitUntil(
   caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' }))))
-    .then(() => caches.open(LARGE)).then(async c => await c.match(WORDS) || c.add(WORDS)) // a new dictionary arrives with the update
+    .then(() => caches.open(LARGE)).then(c => Promise.all([WORDS, ...PDF].map(async u => await c.match(u) || c.add(u)))) // arrive with the update, unless already here
     .then(() => self.skipWaiting())));
 
 self.addEventListener('activate', e => e.waitUntil(
